@@ -177,7 +177,7 @@ class Git:
             self.repo.checkout(local_ref)
             local_id.set_target(remote_id)
         # The exception happens if the local_ref is not available
-        except KeyError as e:
+        except KeyError:
             self.repo.create_reference(local_ref, remote_id)
             self.repo.checkout(local_ref)
             local_id = self.repo.lookup_reference(local_ref)

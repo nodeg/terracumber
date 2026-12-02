@@ -1,6 +1,5 @@
 from terracumber import terraformer
 import unittest
-from subprocess import CalledProcessError
 from unittest.mock import patch
 
 

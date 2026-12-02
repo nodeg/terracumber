@@ -83,9 +83,10 @@ class Cucumber:
         files = sftp_client.listdir(path)
         for fname in files:
             if re.match("^%s$" % filename, fname):
+                local_file = localpath.rstrip('/') + '/' + fname
                 copied_files.append(path + '/' + fname)
-                sftp_client.get(path + '/' + fname, localpath + '/' + fname)
-                self.copy_atime_mtime(path + '/' + fname, localpath + '/' + fname)
+                sftp_client.get(path + '/' + fname, local_file)
+                self.copy_atime_mtime(path + '/' + fname, local_file)
         if not copied_files:
             raise FileNotFoundError
         return(copied_files)

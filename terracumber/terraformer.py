@@ -84,7 +84,8 @@ class Terraformer:
 
         parallelism - Define the number of parallel resource operations. Defaults to 10 as specified by terraform.
         use_tf_resource_cleaner - Option to enable or disable the resource cleaner mechanism
-        tf_resources_to_keep - List of minions to keep. If not minions are declared, all minions are going to be removed.
+        tf_resources_to_keep - List of minions to keep. If not minions are declared, all minions are going to be
+                               removed.
         delete_all - Active action to delete proxy, monitoring-server or retail ( build and terminal minions)
         """
         self.prepare_environment()  # Ensure environment is prepared

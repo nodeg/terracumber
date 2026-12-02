@@ -87,7 +87,7 @@ class Git:
             for commit in elements:
                 if count < commits_to_get:
                     commits.append(commit)
-                    count +=1
+                    count += 1
                 else:
                     break
             return commits

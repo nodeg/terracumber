@@ -2,6 +2,7 @@
 from terracumber import hcl_loader
 
 
+
 def read_config(path):
     """Return a dictionary with all the variables from a HCL file"""
     config = {}

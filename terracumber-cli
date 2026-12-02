@@ -165,7 +165,7 @@ def read_config(tf_file, tf_variables_description_file, tf_variables_product_fil
                 logger.error("Variable %s does not exist in %s and is mandatory!", required, tf_file)
                 return False
     if tf_variables_product_file != '':
-        with open(tf_variables_product_file, 'r') as f:
+        with open(tf_variables_product_file, 'r', encoding='utf-8') as f:
             for line in f:
                 if line.startswith('#') or not line.strip():
                     continue
@@ -178,15 +178,15 @@ def read_config(tf_file, tf_variables_description_file, tf_variables_product_fil
 
 def open_bastion_channel(args, tf_vars, bst_creds, ctl_creds):
     if args.bastion_ssh_key:
-        """Set bastion and controller hostname"""
+        # Set bastion and controller hostname
         ctl_creds['hostname'] = get_controller_hostname(args, tf_vars)
         bst_creds['hostname'] = get_bastion_hostname(args, tf_vars)
-        """Open connection with bastion"""
+        # Open connection with bastion
         bastion = paramiko.SSHClient()
         bastion.set_missing_host_key_policy(paramiko.AutoAddPolicy())
         bastion.connect(**bst_creds)
         bastion_transport = bastion.get_transport()
-        """Create port forward between bastion and controller"""
+        # Create port forward between bastion and controller
         bastion_channel = bastion_transport.open_channel("direct-tcpip", (ctl_creds["hostname"], 22),
                                                          (bst_creds["hostname"], 22))
     else:
@@ -336,8 +336,7 @@ def get_results_saltshaker(args, tf_vars, config, ctl_creds):
             cucumber.get_recursive('%s/%s' % (config['CUCUMBER_RESULTS'], copydir),
                                    '%s/%s' % (args.outputdir, copydir))
         except FileNotFoundError:
-            logger.error("Remote directory %s/%s did not exist!" % (config['CUCUMBER_RESULTS'],
-                                                                    copydir))
+            logger.error("Remote directory %s/%s did not exist!", config['CUCUMBER_RESULTS'], copydir)
     return True
 
 
@@ -348,7 +347,7 @@ def send_mail(args, config, template_data=None, cucumber=None, saltshaker=None):
     if cucumber is not None or (os.listdir(args.outputdir) and junit.get_totals() is not None):
         junit = terracumber.junit.Junit('%s/results_junit' % args.outputdir)
         get_failures_func = junit.get_failures if saltshaker is None else junit.get_failures_saltshaker
-        with open(os.path.join(args.outputdir, "total_result.json"), 'w') as jtotal:
+        with open(os.path.join(args.outputdir, "total_result.json"), 'w', encoding='utf-8') as jtotal:
             totals = junit.get_totals()
             totals['timestamp'] = datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
             json.dump(totals, jtotal)
@@ -438,9 +437,9 @@ def main():
     (args.outputdir, dir_existed) = create_outputdir(
         args.outputdir, template_data['timestamp'])
     if args.runall and dir_existed:
-        logger.warning("WARNING: %s directory already exists!" % args.outputdir)
+        logger.warning("WARNING: %s directory already exists!", args.outputdir)
     if not os.path.isfile(args.tf):
-        logger.error("ERROR: file %s from --tf argument does not exist or is not a file" % args.tf)
+        logger.error("ERROR: file %s from --tf argument does not exist or is not a file", args.tf)
         sys.exit(1)
     config = {}
     # gitsync, provision, cucumber and saltshaker steps don't consume config values
@@ -474,9 +473,9 @@ def main():
             if commits is not None:
                 logger.info("")
                 for commit in commits[::-1]:
-                    logger.info(f"{commit.short_id} {commit.author.name} {commit.message} ")
+                    logger.info("%s %s %s ", commit.short_id, commit.author.name, commit.message)
         except Exception as e:
-            logger.error("ERROR: %s: %s" % (type(e).__name__, e))
+            logger.error("ERROR: %s: %s", type(e).__name__, e)
             results['git'] = False
 
     if args.runall or args.runstep == 'provision':
@@ -530,7 +529,7 @@ def main():
         results['mail'] = send_mail(
             args, config, template_data, results['output-tests'], saltshaker=True)
 
-    for key, val in results.items():
+    for val in results.values():
         if val not in [None, True]:
             sys.exit(1)
 

@@ -2,11 +2,10 @@
 from terracumber import hcl_loader
 
 
-
 def read_config(path):
     """Return a dictionary with all the variables from a HCL file"""
     config = {}
-    with open(path, 'r') as cfg:
+    with open(path, 'r', encoding='utf-8') as cfg:
         hcl_data = hcl_loader.load(cfg)
         if 'variable' not in hcl_data.keys():
             return config

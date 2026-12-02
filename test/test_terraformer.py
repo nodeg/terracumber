@@ -96,6 +96,17 @@ class TestTerraformer(unittest.TestCase):
             mock_popen.stdout.readline.return_value = ""
             next(iterator)
 
+    @patch('terracumber.terraformer.remove_unselected_tfvars_resources')
+    def test_apply_without_resources_to_keep(self, mock_remove, mock_unlink, mock_symlink, mock_path, mock_copy):
+        mock_path.isfile.return_value = True
+        mock_path.basename.side_effect = lambda f: f
+        mock_path.join.side_effect = lambda *parts: '/'.join(parts)
+        self.terraformer = terraformer.Terraformer(self.terraform_path, self.maintf, self.backend, None,
+                                                   self.output_file, tfvars_files=['test.tfvars'])
+        with patch.object(self.terraformer, '_Terraformer__run_command'):
+            self.terraformer.apply(use_tf_resource_cleaner=True)
+        mock_remove.assert_called_once_with('test/resources/test.tfvars', [], False)
+
     def test_apply(self, mock_unlink, mock_symlink, mock_path, mock_copy):
         # Arrange
         self.terraformer = terraformer.Terraformer(self.terraform_path, self.maintf, self.backend, None,

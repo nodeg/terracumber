@@ -9,8 +9,59 @@ try:
 except ImportError:  # python-hcl2 7 and earlier: there are no options, and no need for them
     SerializationOptions = None
 
-# python-hcl2 7 does not decode them: "A" is loaded as A, as is "\\u0041", the two cannot be told apart
 UNICODE_ESCAPE = re.compile(r'\\[uU][0-9a-fA-F]{4}')
+HEREDOC = re.compile(r'<<-?([A-Za-z_][\w-]*)[ \t]*\r?\n')
+
+
+def has_unicode_escape(text):
+    """Tell if a quoted string of the HCL text has a unicode escape (\\uXXXX or \\UXXXXXXXX).
+
+    python-hcl2 7 does not decode them. Comments and heredocs, where a backslash has no meaning, are not looked at,
+    and "\\\\u0041" (an escaped backslash, then u0041) is not an escape.
+    """
+    stack = []  # 'string' (between quotes), 'expr' (inside ${ } of a string), 'brace' (a { } inside an expr)
+    i, n = 0, len(text)
+    while i < n:
+        c = text[i]
+        top = stack[-1] if stack else None
+        if top == 'string':
+            if c == '\\':
+                if UNICODE_ESCAPE.match(text, i):
+                    return True
+                i += 2
+                continue
+            if c == '"':
+                stack.pop()
+            elif text.startswith(('$${', '%%{'), i):
+                i += 3
+                continue
+            elif text.startswith(('${', '%{'), i):
+                stack.append('expr')
+                i += 2
+                continue
+        else:
+            if c == '"':
+                stack.append('string')
+            elif top is not None and c == '{':
+                stack.append('brace')
+            elif top is not None and c == '}':
+                stack.pop()
+            elif top is None:
+                if c == '#' or text.startswith('//', i):
+                    end = text.find('\n', i)
+                    i = n if end < 0 else end
+                    continue
+                if text.startswith('/*', i):
+                    end = text.find('*/', i + 2)
+                    i = n if end < 0 else end + 2
+                    continue
+                heredoc = HEREDOC.match(text, i)
+                if heredoc:
+                    end = re.compile(r'^[ \t]*%s[ \t]*$' % re.escape(heredoc.group(1)), re.M).search(text, heredoc.end())
+                    i = n if end is None else end.end()
+                    continue
+        i += 1
+    return False
 
 
 def load(file):
@@ -23,7 +74,7 @@ def load(file):
     """
     if SerializationOptions is None:
         text = file.read()
-        if UNICODE_ESCAPE.search(text):
+        if has_unicode_escape(text):
             raise ValueError('python-hcl2 7 does not decode the unicode escapes (\\uXXXX) of the strings, the values '
                              'would change: install python-hcl2 8.1.3 or newer')
         return hcl2.load(io.StringIO(text))

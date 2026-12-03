@@ -27,13 +27,14 @@ class TestUtils(unittest.TestCase):
                    'variable "B" {\n  default = "back\\\\slash"\n}\n'
                    'variable "C" {\n  default = "plain"\n}\n'
                    'variable "D" {\n  default = null\n}\n'
-                   'variable "E" {\n  default = 5\n}\n')
+                   'variable "E" {\n  default = 5\n}\n'
+                   'variable "F" {\n  default = "\\"x\\""\n}\n')
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, 'test.tf')
             with open(path, 'w') as f:
                 f.write(content)
             self.assertEqual(config.read_config(path),
-                             {'A': 'echo "hi"', 'B': 'back\\slash', 'C': 'plain', 'D': 'null', 'E': 5})
+                             {'A': 'echo "hi"', 'B': 'back\\slash', 'C': 'plain', 'D': 'null', 'E': 5, 'F': '"x"'})
 
 
 if __name__ == '__main__':

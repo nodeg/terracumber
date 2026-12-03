@@ -38,7 +38,7 @@ No. It should work with any other environment as long as:
 - [pygit2](https://www.pygit2.org/) module installed
 - Terraform/openTofu
 
-Install the Python modules with `pip install -r requirements.txt`: python-hcl2 7.3.1 up to 8.x, except 8.1.0 to 8.1.2 (they do not decode the escapes of the strings), tested with 7.3.1, 8.1.3 and 8.2.0. python-hcl2 7 refuses the files that have unicode escapes (`\uXXXX`) in a string: it does not decode them, the values would change.
+Install the Python modules with `pip install -r requirements.txt`: python-hcl2 7.3.1 up to 8.x, except 8.1.0 to 8.1.2 (they do not decode the escapes of the strings), tested with 7.3.1, 8.1.3 and 8.2.0. python-hcl2 7 refuses a file that has a unicode escape (`\uXXXX`) in a quoted string: it does not decode it, the value would change.
 
 Terraform/openTofu must be configured as needed to run the templates you are going to use.
 

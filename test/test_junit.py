@@ -29,6 +29,11 @@ class TestJunit(unittest.TestCase):
     def test_sort_test_files_by_mtime_without_folder(self):
         self.assertEqual(junit.Junit('test/resources/junit/does-not-exist').sort_test_files_by_mtime(), [])
 
+    def test_there_are_no_totals_without_files(self):
+        self.assertIsNone(junit.Junit('test/resources/junit/does-not-exist').get_totals())
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertIsNone(junit.Junit(folder).get_totals())
+
     def test_get_totals(self):
         expected_totals = {'failures': 3, 'errors': 0, 'skipped': 0, 'passed': 63, 'tests': 66, 'time': 1334.586592}
         computed_totals = self.junit.get_totals()

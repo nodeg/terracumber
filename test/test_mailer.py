@@ -4,6 +4,7 @@ from terracumber import junit
 from terracumber import mailer
 from terracumber import utils
 import unittest
+from unittest.mock import patch
 
 
 class TestMailer(unittest.TestCase):
@@ -107,6 +108,21 @@ Environment failed to be created, so no spacewalk-debug tarball or cucumber resu
         mail = mailer.Mailer(template, self.from_addr, self.to_addr, subject, self.template_data)
         self.assertEqual(mail.get_subject(), subject_assert)
         self.assertEqual(str(mail.get_message()), str(message_assert))
+
+    @patch('terracumber.mailer.smtplib.SMTP')
+    def test_send_email(self, mock_smtp):
+        mail = mailer.Mailer('test/resources/templates/mail-template-jenkins.txt', self.from_addr, self.to_addr,
+                             'Results $status', {'status': 'FAILED', **self.template_data, 'tests': 66,
+                                                 'failures': 3, 'errors': 0, 'skipped': 0, 'passed': 63,
+                                                 'failures_log': 'x'})
+        mail.send_email()
+        # The message goes through the local mail server, with the headers that were given
+        mock_smtp.assert_called_once_with('localhost')
+        connection = mock_smtp.return_value
+        sent = connection.send_message.call_args[0][0]
+        self.assertEqual((sent['Subject'], sent['From'], sent['To']),
+                         ('Results FAILED', self.from_addr, self.to_addr))
+        connection.quit.assert_called_once()
 
 
 if __name__ == '__main__':

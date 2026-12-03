@@ -172,6 +172,12 @@ class TestCleanRealFiles(unittest.TestCase):
         self.assertEqual(reloaded, {'text': 'line one\nline "two"', 'quoted': 'a \\ b "c"'})
         self.assertNotIn('EOT', cleaned)
 
+    def test_a_list_of_objects_is_written_and_read_back(self):
+        content = 'disks = [{ size = 10, name = "a" }, { size = 20, name = "b" }]\nnames = ["x", "y"]\nempty = []\n'
+        cleaned, reloaded = self.clean(content, [])
+        self.assertEqual(reloaded, {'disks': [{'size': 10, 'name': 'a'}, {'size': 20, 'name': 'b'}],
+                                    'names': ['x', 'y'], 'empty': []})
+
     def test_a_double_underscore_in_a_value_or_a_name_is_kept(self):
         """Only the metadata of the parser is not written, not what the user wrote"""
         cleaned, reloaded = self.clean('name__prefix = "a__b"\n__comments__ = "mine"\n', [])

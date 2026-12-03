@@ -11,7 +11,7 @@ updates:
     schedule:
       interval: "weekly"
   - package-ecosystem: "pip"
-    # requirements.txt and setup.py
+    # requirements.txt, requirements-dev.txt and setup.py
     directory: "/"
     schedule:
       interval: "weekly"

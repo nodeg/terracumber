@@ -1,0 +1,5 @@
+# Tools to run the unit tests and the lint check, on top of requirements.txt
+-r requirements.txt
+pytest>=8
+pytest-cov>=5
+flake8>=7

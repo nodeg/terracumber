@@ -57,7 +57,8 @@ def has_unicode_escape(text):
                     continue
                 heredoc = HEREDOC.match(text, i)
                 if heredoc:
-                    end = re.compile(r'^[ \t]*%s[ \t]*$' % re.escape(heredoc.group(1)), re.M).search(text, heredoc.end())
+                    closing = re.compile(r'^[ \t]*%s[ \t]*$' % re.escape(heredoc.group(1)), re.M)
+                    end = closing.search(text, heredoc.end())
                     i = n if end is None else end.end()
                     continue
         i += 1

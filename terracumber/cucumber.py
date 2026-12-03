@@ -98,7 +98,7 @@ class Cucumber:
             sftp_client.close()
         if not copied_files:
             raise FileNotFoundError
-        return(copied_files)
+        return copied_files
 
     def get_by_extensions(self, remotedir, localdir, extensions):
         """Get all files from a remote directory whose extension is in `extensions`.

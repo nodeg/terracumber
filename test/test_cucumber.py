@@ -89,6 +89,7 @@ class TestCucumber(unittest.TestCase):
         existing = set()
         mock_mkdir.side_effect = existing.add
         mock_isdir.side_effect = existing.__contains__
+
         def entry(name, is_dir=False):
             e = MagicMock()
             e.filename = name

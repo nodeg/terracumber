@@ -6,7 +6,6 @@ import tempfile
 import unittest
 
 
-
 class TestJunit(unittest.TestCase):
     def setUp(self):
         self.junit = junit.Junit('test/resources/junit/failures')

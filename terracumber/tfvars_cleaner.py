@@ -7,6 +7,7 @@ from terracumber import hcl_loader
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
+
 def to_hcl(obj, indent_level=0):
     """
     Recursively converts a Python object to an HCL string.
@@ -43,6 +44,7 @@ def to_hcl(obj, indent_level=0):
     else:
         return str(obj)
 
+
 def get_default_keep_list(env_config, delete_all):
     """
     Identifies resources to keep based on the delete_all flag.
@@ -60,6 +62,7 @@ def get_default_keep_list(env_config, delete_all):
 
     logger.info(f"Default resources to keep: {keep_list}")
     return keep_list
+
 
 def clean_tfvars(tfvars_file, explicit_keep_list, delete_all=False):
     """
@@ -91,8 +94,9 @@ def clean_tfvars(tfvars_file, explicit_keep_list, delete_all=False):
 
     with open(output_file, 'w') as f:
         f.write(hcl_content)
-        f.write("\n") # Ensure EOF newline
+        f.write("\n")  # Ensure EOF newline
 
     logger.info(f"Cleaned configuration saved to: {output_file}")
+
 
 remove_unselected_tfvars_resources = clean_tfvars

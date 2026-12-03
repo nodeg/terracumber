@@ -78,7 +78,7 @@ class TestGit(unittest.TestCase):
     @patch('terracumber.git.os.path.isdir', return_value=True)
     @patch('terracumber.git.pygit2.Repository')
     @patch('terracumber.git.Git.refresh_local_repo', return_value=('https---github-com-uyuni-project-terracumber-git',
-                                                       'https://github.com/uyuni-project/terracumber.git'))
+                                                                   'https://github.com/uyuni-project/terracumber.git'))
     def test_refresh_local_repo(self, mock_refres_local_repo, mock_repository, mock_is_dir):
         mock_repository.return_value.listall_references.return_value = ['ref/heads/master', 'refs/tags/mytag']
         # Simulate invalid references
@@ -106,6 +106,16 @@ class TestGit(unittest.TestCase):
         self.repo = git.Git('https://github.com/uyuni-project/terracumber.git', 'mybranch', self.folder,
                             {'user': self.username, 'password': self.password}, self.auto)
         self.assertTrue(self.repo.reset_hard)
+
+    @patch('terracumber.git.os.path.isdir', return_value=True)
+    @patch('terracumber.git.pygit2.Repository')
+    @patch('terracumber.git.Git.refresh_local_repo', return_value=('origin', 'https://github.com/uyuni-project/terracumber.git'))
+    def test_reference_not_found_has_its_own_exception(self, mock_refresh_local_repo, mock_repository, mock_isdir):
+        mock_repository.return_value.lookup_reference.side_effect = KeyError()
+        with self.assertRaises(git.ReferenceNotFoundError) as e:
+            git.Git(self.repo_url, 'master', self.folder, {'user': self.username, 'password': self.password}, True)
+        self.assertIsInstance(e.exception, Exception)
+        self.assertIn('Could not find reference refs/remotes/origin/master', str(e.exception))
 
 
 if __name__ == '__main__':

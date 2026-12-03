@@ -1,5 +1,11 @@
 [flake8]
-# Pyflakes (unused imports and variables, undefined names...) and syntax errors. The style checks
-# (whitespace, line length) are not enabled yet: the code does not follow them everywhere.
-select = E9,F
+# All the default checks (Pyflakes, pycodestyle) with the line length of the project
+max-line-length = 120
 exclude = .git,__pycache__,build,dist
+# Fixtures with long lines: names of resources, mail subjects, mocks of a whole call chain. The code is not excluded.
+per-file-ignores =
+    test/test_config.py: E501
+    test/test_cucumber.py: E501
+    test/test_git.py: E501
+    test/test_mailer.py: E501
+    test/test_terraformer.py: E501

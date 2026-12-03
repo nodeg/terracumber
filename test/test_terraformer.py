@@ -96,6 +96,34 @@ class TestTerraformer(unittest.TestCase):
             mock_popen.stdout.readline.return_value = ""
             next(iterator)
 
+    def apply_with_cleaner(self, mock_path, **kwargs):
+        mock_path.isfile.return_value = True
+        mock_path.basename.side_effect = lambda f: f
+        mock_path.join.side_effect = lambda *parts: '/'.join(parts)
+        with patch.object(self.terraformer, '_Terraformer__run_command'):
+            self.terraformer.apply(use_tf_resource_cleaner=True, **kwargs)
+
+    @patch('terracumber.terraformer.remove_unselected_tfvars_resources')
+    def test_apply_without_resources_to_keep(self, mock_remove, mock_unlink, mock_symlink, mock_path, mock_copy):
+        self.terraformer = terraformer.Terraformer(self.terraform_path, self.maintf, self.backend, None,
+                                                   self.output_file, tfvars_files=['test.tfvars'])
+        self.apply_with_cleaner(mock_path)
+        mock_remove.assert_called_once_with('test/resources/test.tfvars', [], False)
+        # What a call does with the list it gets does not reach the next call: with a default of [] in the
+        # signature, the second call would start with the 'leaked' of the first
+        mock_remove.call_args[0][1].append('leaked')
+        self.apply_with_cleaner(mock_path)
+        first, second = [call[0][1] for call in mock_remove.call_args_list]
+        self.assertEqual(second, [])
+        self.assertIsNot(first, second)
+
+    @patch('terracumber.terraformer.remove_unselected_tfvars_resources')
+    def test_apply_forwards_the_resources_to_keep(self, mock_remove, mock_unlink, mock_symlink, mock_path, mock_copy):
+        self.terraformer = terraformer.Terraformer(self.terraform_path, self.maintf, self.backend, None,
+                                                   self.output_file, tfvars_files=['test.tfvars'])
+        self.apply_with_cleaner(mock_path, tf_resources_to_keep=['sles15_minion', 'rocky_minion'], delete_all=True)
+        mock_remove.assert_called_once_with('test/resources/test.tfvars', ['sles15_minion', 'rocky_minion'], True)
+
     def test_apply(self, mock_unlink, mock_symlink, mock_path, mock_copy):
         # Arrange
         self.terraformer = terraformer.Terraformer(self.terraform_path, self.maintf, self.backend, None,
@@ -107,6 +135,7 @@ class TestTerraformer(unittest.TestCase):
 
             # Assert
             mock_run_command.assert_called_with(["/usr/bin/terraform", "apply", "-auto-approve", "-parallelism=20"])
+
 
 @patch('terracumber.terraformer.copy')
 @patch('terracumber.terraformer.path')
@@ -126,6 +155,7 @@ class TestTerraformerSaltShaker(unittest.TestCase):
         self.terraformer = terraformer.Terraformer('/tmp', self.maintf, self.backend)
         with self.assertRaises(FileNotFoundError):
             self.assertIsNone(self.terraformer.get_single_node_ipaddr())
+
 
 if __name__ == '__main__':
     unittest.main()

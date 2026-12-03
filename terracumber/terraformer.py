@@ -26,7 +26,8 @@ class Terraformer:
     terraform_bin - path to terraform bin
     """
 
-    def __init__(self, terraform_path, maintf, backend, variables={}, output_file=False, terraform_bin='/usr/bin/terraform', variables_description_file="", tfvars_files=[]):
+    def __init__(self, terraform_path, maintf, backend, variables={}, output_file=False,
+                 terraform_bin='/usr/bin/terraform', variables_description_file="", tfvars_files=[]):
         self.terraform_path = terraform_path
         self.maintf = maintf
         self.variables = variables or {}
@@ -63,31 +64,33 @@ class Terraformer:
             self.is_prepared = True  # Mark as prepared
 
     def init(self):
-        self.prepare_environment()  # Ensure environment is prepared
         """Run terraform init"""
+        self.prepare_environment()  # Ensure environment is prepared
         return self.__run_command([self.terraform_bin, "init"])
 
     def taint(self, what):
-        self.prepare_environment()  # Ensure environment is prepared
         """Taint resources according to a regex
 
         Keywords arguments:
         what - A regex expression
         """
+        self.prepare_environment()  # Ensure environment is prepared
         resources = self.__get_resources(what)
         for resource in resources:
             print(resource)
             self.__run_command([self.terraform_bin, "taint", "%s" % resource])
 
-    def apply(self, parallelism=10, use_tf_resource_cleaner=False, tf_resources_to_keep=[], delete_all=False):
+    def apply(self, parallelism=10, use_tf_resource_cleaner=False, tf_resources_to_keep=None, delete_all=False):
         """Run terraform apply after removing unselected resources from the tfvars.
 
         parallelism - Define the number of parallel resource operations. Defaults to 10 as specified by terraform.
         use_tf_resource_cleaner - Option to enable or disable the resource cleaner mechanism
-        tf_resources_to_keep - List of minions to keep. If not minions are declared, all minions are going to be removed.
+        tf_resources_to_keep - List of minions to keep. If not minions are declared, all minions are going to be
+                               removed.
         delete_all - Active action to delete proxy, monitoring-server or retail ( build and terminal minions)
         """
         self.prepare_environment()  # Ensure environment is prepared
+        tf_resources_to_keep = tf_resources_to_keep or []
 
         if use_tf_resource_cleaner:
             processed_files = set()
@@ -113,7 +116,7 @@ class Terraformer:
 
     def get_hostname(self, resource):
         """Get a hostname for an instance from the tfstate file"""
-        with open(self.terraform_path + '/terraform.tfstate', 'r') as tf_state:
+        with open(self.terraform_path + '/terraform.tfstate', 'r', encoding='utf-8') as tf_state:
             j = load(tf_state)
             # This seems to be sumaform specific. I wonder if there is
             # a way of making this generic :-(
@@ -127,7 +130,7 @@ class Terraformer:
 
     def get_single_node_ipaddr(self):
         """Get the hostname for a single node from tfstate file"""
-        with open(self.terraform_path + '/terraform.tfstate', 'r') as tf_state:
+        with open(self.terraform_path + '/terraform.tfstate', 'r', encoding='utf-8') as tf_state:
             j = load(tf_state)
             # This seems to be sumaform specific. I wonder if there is
             # a way of making this generic :-(

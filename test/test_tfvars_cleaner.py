@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import patch, mock_open
 from terracumber import hcl_loader, tfvars_cleaner
 
+
 class TestTfvarsCleaner(unittest.TestCase):
 
     def test_to_hcl_simple_types(self):
@@ -51,10 +52,10 @@ class TestTfvarsCleaner(unittest.TestCase):
         env_config = {
             "controller": {},
             "server": {},
-            "proxy": {}, # Should be removed
-            "monitoring_server": {}, # Should be removed
-            "sles15_minion": {}, # Should be removed
-            "sles15_buildhost": {} # Should be removed
+            "proxy": {},  # Should be removed
+            "monitoring_server": {},  # Should be removed
+            "sles15_minion": {},  # Should be removed
+            "sles15_buildhost": {}  # Should be removed
         }
         # Should exclude proxies, monitoring, buildhosts, terminals, minions, clients
         expected = {'controller', 'server'}

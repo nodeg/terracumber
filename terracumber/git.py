@@ -5,6 +5,10 @@ import pygit2
 import re
 
 
+class ReferenceNotFoundError(Exception):
+    """The reference (branch or tag) is not on the remote"""
+
+
 class Git:
     """The Git class manages a git repository
 
@@ -87,7 +91,7 @@ class Git:
             for commit in elements:
                 if count < commits_to_get:
                     commits.append(commit)
-                    count +=1
+                    count += 1
                 else:
                     break
             return commits
@@ -160,7 +164,7 @@ class Git:
         try:
             remote_id = self.repo.lookup_reference(remote_ref).target
         except KeyError:
-            raise Exception("Could not find reference %s (remote URL %s)" % (
+            raise ReferenceNotFoundError("Could not find reference %s (remote URL %s)" % (
                 remote_ref, remote_url)) from None
         print("Checking out")
         # If the remote ref is a tag, just checkout

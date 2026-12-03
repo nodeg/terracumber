@@ -45,11 +45,21 @@ class TestCucumber(unittest.TestCase):
         # Get one file
         mock_sshclient.return_value.open_sftp.return_value.listdir.return_value = ['file']
         self.cucumber.get('/remote_path/file', '/local_path/')
-        mock_sshclient.return_value.open_sftp.return_value.get.called_with('/remote_path/file', '/local_path/file')
+        sftp = mock_sshclient.return_value.open_sftp.return_value
+        sftp.get.assert_called_once_with('/remote_path/file', '/local_path/file')
+        mock_copy_atime_mtime.assert_called_once_with('/remote_path/file', '/local_path/file')
+        # The folder can be given without the slash at the end
+        sftp.get.reset_mock()
+        self.cucumber.get('/remote_path/file', '/local_path')
+        sftp.get.assert_called_once_with('/remote_path/file', '/local_path/file')
         # Get several files using a regex
+        sftp.get.reset_mock()
         mock_sshclient.return_value.open_sftp.return_value.listdir.return_value = ['file', 'afile', 'aafile', 'file2']
         self.assertEqual(self.cucumber.get('/remote_path/.?file.*', '/local_path/'),
                          ['/remote_path/file', '/remote_path/afile', '/remote_path/file2'])
+        self.assertEqual([call[0] for call in sftp.get.call_args_list],
+                         [('/remote_path/file', '/local_path/file'), ('/remote_path/afile', '/local_path/afile'),
+                          ('/remote_path/file2', '/local_path/file2')])
         # Get a whole directory
         self.assertEqual(self.cucumber.get('/remote_path/.*', '/local_path/'),
                          ['/remote_path/file', '/remote_path/afile', '/remote_path/aafile', '/remote_path/file2'])
@@ -58,18 +68,26 @@ class TestCucumber(unittest.TestCase):
     @patch('terracumber.cucumber.Cucumber.copy_atime_mtime')
     @patch('terracumber.cucumber.os.mkdir')
     def test_get_recursive(self, mock_mkdir, mock_copy_atime_mtime, mock_sshclient):
-        mock_sshclient.return_value.open_sftp.return_value.listdir.return_value = ['file', 'file2', 'folder/file3',
-                                                                                   'folder/subfolder/file4']
+        def entry(name, is_dir=False):
+            e = MagicMock()
+            e.filename = name
+            e.st_mode = stat.S_IFDIR if is_dir else stat.S_IFREG
+            return e
+
+        remote_tree = {'/remote_path': [entry('file'), entry('file2'), entry('folder', True)],
+                       '/remote_path/folder': [entry('file3'), entry('subfolder', True)],
+                       '/remote_path/folder/subfolder': [entry('file4')]}
+        sftp = mock_sshclient.return_value.open_sftp.return_value
+        sftp.listdir_attr.side_effect = lambda remotedir: remote_tree[remotedir]
         self.cucumber = cucumber.Cucumber(self.conn_data)
-        self.cucumber.get_recursive('/remote_path/', '/local_path/')
-        mock_sshclient.return_value.open_sftp.return_value.get.called_with('/remote_path/file', '/local_path/file')
-        mock_sshclient.return_value.open_sftp.return_value.get.called_with('/remote_path/file2', '/local_path/file2')
-        mock_mkdir.called_with('/local_path/folder')
-        mock_sshclient.return_value.open_sftp.return_value.get.called_with('/remote_path/folder/file3',
-                                                                           '/local_path/folder/file3')
-        mock_mkdir.called_with('/local_path/folder/subfolder')
-        mock_sshclient.return_value.open_sftp.return_value.get.called_with('/remote_path/folder/subfolder/file4',
-                                                                           '/local_path/folder/subfolder/file4')
+        self.cucumber.get_recursive('/remote_path', '/local_path')
+        self.assertEqual(sorted(call[0] for call in sftp.get.call_args_list),
+                         [('/remote_path/file', '/local_path/file'),
+                          ('/remote_path/file2', '/local_path/file2'),
+                          ('/remote_path/folder/file3', '/local_path/folder/file3'),
+                          ('/remote_path/folder/subfolder/file4', '/local_path/folder/subfolder/file4')])
+        created = {call[0][0] for call in mock_mkdir.call_args_list}
+        self.assertEqual(created, {'/local_path', '/local_path/folder', '/local_path/folder/subfolder'})
 
     @patch('terracumber.cucumber.paramiko.SSHClient')
     def test_put_file(self, mock_sshclient):
@@ -77,7 +95,7 @@ class TestCucumber(unittest.TestCase):
         mock_sshclient.return_value.open_sftp.return_value.listdir.return_value = ['file']
         self.cucumber = cucumber.Cucumber(self.conn_data)
         self.cucumber.put_file('/local_path/file', '/remote_path/')
-        mock_sshclient.return_value.open_sftp.return_value.get.called_with('/local_path/file', '/remote_path/')
+        mock_sshclient.return_value.open_sftp.return_value.put.assert_called_once_with('/local_path/file', '/remote_path/')
 
     @patch('terracumber.cucumber.paramiko.SSHClient')
     def test_close(self, mock_sshclient):

@@ -1,5 +1,8 @@
 from terracumber import junit
 from math import isclose
+import os
+import shutil
+import tempfile
 import unittest
 
 
@@ -8,18 +11,24 @@ class TestJunit(unittest.TestCase):
     def setUp(self):
         self.junit = junit.Junit('test/resources/junit/failures')
 
-    @unittest.expectedFailure
     def test_sort_test_files_by_mtime(self):
-        file_list = [
-            'test/resources/junit/failures/TEST-features-secondary-srv_delete_channel_from_ui.xml',
-            'test/resources/junit/failures/TEST-features-secondary-srv_delete_channel_with_tool.xml',
-            'test/resources/junit/failures/TEST-features-secondary-srv_power_management.xml',
-            'test/resources/junit/failures/TEST-features-secondary-srv_test_maintenance_windows.xml',
-            'test/resources/junit/failures/TEST-features-secondary-srv_users.xml',
-            'test/resources/junit/failures/TEST-features-secondary-srv_virtual_host_manager.xml',
-            'test/resources/junit/failures/TEST-features-secondary-trad_centos_client.xml']
-        self.maxDiff = None
-        self.assertListEqual(self.junit.sort_test_files_by_mtime(), file_list)
+        # The modification times are not kept by git: set them, in an order that is neither the one of the names
+        # nor the opposite one
+        source = 'test/resources/junit/failures'
+        names = sorted(os.listdir(source))
+        self.assertGreater(len(names), 2)
+        oldest_first = names[1::2] + names[::2]
+        with tempfile.TemporaryDirectory() as folder:
+            for age, name in enumerate(oldest_first):
+                destination = os.path.join(folder, name)
+                shutil.copy(os.path.join(source, name), destination)
+                os.utime(destination, (1000 + age, 1000 + age))
+            self.maxDiff = None
+            self.assertListEqual(junit.Junit(folder).sort_test_files_by_mtime(),
+                                 [os.path.join(folder, name) for name in oldest_first])
+
+    def test_sort_test_files_by_mtime_without_folder(self):
+        self.assertEqual(junit.Junit('test/resources/junit/does-not-exist').sort_test_files_by_mtime(), [])
 
     def test_get_totals(self):
         expected_totals = {'failures': 3, 'errors': 0, 'skipped': 0, 'passed': 63, 'tests': 66, 'time': 1334.586592}

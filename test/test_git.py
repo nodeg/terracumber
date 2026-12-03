@@ -1,7 +1,7 @@
 from terracumber import git
 import pygit2
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 
 class TestGit(unittest.TestCase):
@@ -32,48 +32,48 @@ class TestGit(unittest.TestCase):
                             self.auto)
         self.assertTrue(self.repo.cloning)
 
-    @unittest.expectedFailure
-    @patch('terracumber.git.pygit2.clone_repository')
-    @patch('terracumber.git.pygit2.Repository')
-    def test_clone_ref_is_tag(self, mock_repository, mock_clone_repository):
-        mock_repository.return_value.listall_references.return_value = ['ref/heads/master', 'refs/tags/mytag']
-        self.repo = git.Git(self.repo_url, 'mytag', self.folder, {'user': self.username, 'password': self.password},
-                            self.auto)
-        self.assertTrue(self.repo.ref_is_tag())
-        self.repo = git.Git(self.repo_url, 'mybranch', self.folder, {'user': self.username, 'password': self.password},
-                            self.auto)
-        self.assertFalse(self.repo.ref_is_tag(), True)
+    def git_with_repository(self, url=None, ref='mytag'):
+        """A Git object that does not clone, with a mock as local repository"""
+        repo = git.Git(url or self.repo_url, ref, self.folder, {'user': self.username, 'password': self.password})
+        repo.repo = MagicMock()
+        return repo
 
-    @unittest.expectedFailure
-    @patch('terracumber.git.pygit2.Repository')
-    @patch('terracumber.git.pygit2.Remote')
-    @patch('terracumber.git.Git.checkout')
-    def test_is_remote(self, mock_checkout, mock_remote, mock_repository):
-        mock_remote.name = 'origin'
-        mock_remote.url = 'https://github.com/uyuni-project/terracumber.git'
-        mock_repository.return_value.remotes = [mock_remote]
-        self.repo = git.Git(self.repo_url, 'mytag', self.folder, {'user': self.username, 'password': self.password},
-                            self.auto)
-        self.assertTrue(self.repo.is_remote())
-        self.repo = git.Git('https://github.com/uyuni-project/terracumber2.git', 'mytag', self.folder,
-                            {'user': self.username, 'password': self.password}, self.auto)
+    def test_ref_is_tag(self):
+        self.repo = self.git_with_repository()
+        self.repo.repo.listall_references.return_value = ['refs/heads/master', 'refs/tags/mytag']
+        self.assertTrue(self.repo.ref_is_tag())
+        self.assertTrue(self.repo.tag)
+        self.repo = self.git_with_repository(ref='mybranch')
+        self.repo.repo.listall_references.return_value = ['refs/heads/master', 'refs/tags/mytag']
+        self.assertFalse(self.repo.ref_is_tag())
+        self.assertFalse(self.repo.tag)
+
+    def test_is_remote(self):
+        remote = MagicMock()
+        remote.name = 'origin'
+        remote.url = 'https://github.com/uyuni-project/terracumber.git'
+        self.repo = self.git_with_repository()
+        self.repo.repo.remotes = [remote]
+        self.assertEqual(self.repo.is_remote(), 'origin')
+        self.repo = self.git_with_repository('https://github.com/uyuni-project/terracumber2.git')
+        self.repo.repo.remotes = [remote]
         self.assertFalse(self.repo.is_remote())
 
-    @patch('terracumber.git.pygit2.Repository')
-    def test_remove_all_tags(self, mock_repository):
-        mock_repository.return_value.listall_references.return_value = ['ref/heads/master', 'refs/tags/mytag']
-        self.repo = git.Git(self.repo_url, 'mytag', self.folder, {'user': self.username, 'password': self.password},
-                            self.auto)
+    def test_remove_all_tags(self):
+        self.repo = self.git_with_repository()
+        self.repo.repo.listall_references.return_value = ['refs/heads/master', 'refs/tags/mytag']
         self.assertTrue(self.repo.remove_all_tags())
-        mock_repository.return_value.listall_references.return_value = ['ref/heads/master']
+        self.repo.repo.references.delete.assert_called_once_with('refs/tags/mytag')
+        self.repo.repo.references.delete.reset_mock()
+        self.repo.repo.listall_references.return_value = ['refs/heads/master']
         self.assertFalse(self.repo.remove_all_tags())
+        self.repo.repo.references.delete.assert_not_called()
 
-    @unittest.expectedFailure
-    @patch('terracumber.git.pygit2.Repository')
-    def test_create_remote_from_url(self, mock_pygit2):
-        self.repo = git.Git('https://github.com/uyuni-project/terracumber2.git', 'mytag', self.folder,
-                            {'user': self.username, 'password': self.password}, self.auto)
+    def test_create_remote_from_url(self):
+        url = 'https://github.com/uyuni-project/terracumber2.git'
+        self.repo = self.git_with_repository(url)
         self.assertEqual(self.repo.create_remote_from_url(), 'https---github-com-uyuni-project-terracumber2-git')
+        self.repo.repo.remotes.create.assert_called_once_with('https---github-com-uyuni-project-terracumber2-git', url)
 
     @patch('terracumber.git.os.path.isdir', return_value=True)
     @patch('terracumber.git.pygit2.Repository')

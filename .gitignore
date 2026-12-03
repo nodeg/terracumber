@@ -3,3 +3,10 @@
 */*.pyc
 */*/*.pyc
 results/
+
+# Outputs of the tests
+junit/
+coverage.xml
+.coverage
+htmlcov/
+.pytest_cache/

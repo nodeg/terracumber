@@ -1,0 +1,5 @@
+[flake8]
+# Pyflakes (unused imports and variables, undefined names...) and syntax errors. The style checks
+# (whitespace, line length) are not enabled yet: the code does not follow them everywhere.
+select = E9,F
+exclude = .git,__pycache__,build,dist

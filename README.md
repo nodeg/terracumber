@@ -32,7 +32,7 @@ No. It should work with any other environment as long as:
 
 ### Software requirements
 
-- Python 3
+- Python 3.11 or newer
 - [python-hcl2](https://pypi.org/project/python-hcl2/) module installed
 - [paramiko](https://www.paramiko.org/) module installed
 - [pygit2](https://www.pygit2.org/) module installed

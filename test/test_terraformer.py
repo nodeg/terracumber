@@ -136,6 +136,83 @@ class TestTerraformer(unittest.TestCase):
             # Assert
             mock_run_command.assert_called_with(["/usr/bin/terraform", "apply", "-auto-approve", "-parallelism=20"])
 
+    def test_tfvars_are_copied_unless_they_are_already_in_the_folder(self, mock_unlink, mock_symlink,
+                                                                     mock_path, mock_copy):
+        mock_path.abspath.side_effect = lambda p: p
+        mock_path.basename.side_effect = lambda p: p.rsplit('/', 1)[-1]
+        mock_path.join.side_effect = lambda *parts: '/'.join(parts)
+        mock_path.isfile.return_value = False
+        self.terraformer = terraformer.Terraformer(self.terraform_path, self.maintf, self.backend, None,
+                                                   self.output_file,
+                                                   tfvars_files=['/elsewhere/a.tfvars', 'test/resources/b.tfvars'])
+        self.terraformer.prepare_environment()
+        mock_copy.assert_any_call(self.maintf, 'test/resources/main.tf')
+        mock_copy.assert_any_call('/elsewhere/a.tfvars', 'test/resources')
+        self.assertEqual(mock_copy.call_count, 2)  # b.tfvars is in the folder already
+        # What terraform is given are the names in the folder, and a second call does not copy again
+        self.assertEqual(self.terraformer.tfvars_files, ['a.tfvars', 'b.tfvars'])
+        self.terraformer.prepare_environment()
+        self.assertEqual(mock_copy.call_count, 2)
+
+    def test_init(self, mock_unlink, mock_symlink, mock_path, mock_copy):
+        self.terraformer = terraformer.Terraformer(self.terraform_path, self.maintf, self.backend)
+        with patch.object(self.terraformer, '_Terraformer__run_command') as mock_run_command:
+            mock_run_command.return_value = 0
+            self.assertEqual(self.terraformer.init(), 0)
+            mock_run_command.assert_called_once_with(['/usr/bin/terraform', 'init'])
+
+    def test_taint_taints_each_resource_that_matches(self, mock_unlink, mock_symlink, mock_path, mock_copy):
+        self.terraformer = terraformer.Terraformer(self.terraform_path, self.maintf, self.backend)
+        with patch.object(self.terraformer, '_Terraformer__get_resources') as mock_resources, \
+                patch.object(self.terraformer, '_Terraformer__run_command') as mock_run_command:
+            mock_resources.return_value = ['module.a.libvirt_domain.domain[0]', 'module.b.libvirt_domain.domain[0]']
+            self.terraformer.taint('.*domain.*')
+            mock_resources.assert_called_once_with('.*domain.*')
+            self.assertEqual([call[0][0] for call in mock_run_command.call_args_list],
+                             [['/usr/bin/terraform', 'taint', 'module.a.libvirt_domain.domain[0]'],
+                              ['/usr/bin/terraform', 'taint', 'module.b.libvirt_domain.domain[0]']])
+            # Nothing that matches: nothing is tainted
+            mock_run_command.reset_mock()
+            mock_resources.return_value = []
+            self.terraformer.taint('.*nothing.*')
+            mock_run_command.assert_not_called()
+
+    def test_destroy(self, mock_unlink, mock_symlink, mock_path, mock_copy):
+        self.terraformer = terraformer.Terraformer(self.terraform_path, self.maintf, self.backend,
+                                                   tfvars_files=['a.tfvars', 'b.tfvars'])
+        with patch.object(self.terraformer, '_Terraformer__run_command') as mock_run_command:
+            self.terraformer.destroy()
+            mock_run_command.assert_called_once_with(['/usr/bin/terraform', 'destroy', '-auto-approve',
+                                                      '-var-file=a.tfvars', '-var-file=b.tfvars'])
+
+    def test_get_hostname_of_a_resource_with_several_hosts_is_the_first(self, mock_unlink, mock_symlink,
+                                                                        mock_path, mock_copy):
+        self.terraformer = terraformer.Terraformer(self.terraform_path, self.maintf, self.backend)
+        self.assertEqual(self.terraformer.get_hostname('suse-minion'), 'uyuni-master-min-sles15.mgr.suse.de')
+        # A resource of the state that has neither hostname nor hostnames
+        self.assertIsNone(self.terraformer.get_hostname('base'))
+
+    def test_a_single_node_ipaddr_is_none_when_the_state_has_none(self, mock_unlink, mock_symlink,
+                                                                  mock_path, mock_copy):
+        self.terraformer = terraformer.Terraformer(self.terraform_path, self.maintf, self.backend)
+        self.assertIsNone(self.terraformer.get_single_node_ipaddr())
+
+    def test_get_resources_without_state_or_filter(self, mock_unlink, mock_symlink, mock_path, mock_copy):
+        self.terraformer = terraformer.Terraformer(self.terraform_path, self.maintf, self.backend)
+        with patch.object(self.terraformer, '_Terraformer__run_command') as mock_run_command:
+            # No terraform.tfstate: terraform is not even asked
+            mock_path.isfile.return_value = False
+            self.assertEqual(self.terraformer._Terraformer__get_resources('.*'), [])
+            mock_run_command.assert_not_called()
+            mock_path.isfile.return_value = True
+            # Everything, when there is no filter
+            mock_run_command.return_value = ['a.b', 'c.d']
+            self.assertEqual(self.terraformer._Terraformer__get_resources(), ['a.b', 'c.d'])
+            mock_run_command.assert_called_once_with(['/usr/bin/terraform', 'state', 'list'], True)
+            # Nothing, when terraform did not give a list
+            mock_run_command.return_value = 1
+            self.assertEqual(self.terraformer._Terraformer__get_resources('.*'), [])
+
 
 @patch('terracumber.terraformer.copy')
 @patch('terracumber.terraformer.path')

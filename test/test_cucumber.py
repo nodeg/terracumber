@@ -1,4 +1,5 @@
 from terracumber import cucumber
+import paramiko
 import stat
 import unittest
 from unittest.mock import MagicMock, patch
@@ -7,6 +8,21 @@ from unittest.mock import MagicMock, patch
 class TestCucumber(unittest.TestCase):
     def setUp(self):
         self.conn_data = {'hostname': None, 'username': 'root', 'port': 22, 'password': 'linux'}
+
+    @patch('terracumber.cucumber.paramiko.SSHClient')
+    def test_connection(self, mock_sshclient):
+        client = mock_sshclient.return_value
+        # By default, unknown hosts are added and the system host keys are loaded
+        cucumber.Cucumber(self.conn_data)
+        self.assertIsInstance(client.set_missing_host_key_policy.call_args[0][0], paramiko.AutoAddPolicy)
+        client.load_system_host_keys.assert_called_once()
+        client.connect.assert_called_once_with(**self.conn_data)
+        # Unknown hosts can be refused, and the system host keys left alone
+        client.reset_mock()
+        cucumber.Cucumber(self.conn_data, load_system_host_keys=False, MissingHostKeyPolicy="RejectPolicy")
+        self.assertIsInstance(client.set_missing_host_key_policy.call_args[0][0], paramiko.RejectPolicy)
+        client.load_system_host_keys.assert_not_called()
+        client.connect.assert_called_once_with(**self.conn_data)
 
     @patch('terracumber.cucumber.paramiko.SSHClient')
     @patch('builtins.open')
@@ -122,6 +138,28 @@ class TestCucumber(unittest.TestCase):
                           ('/remote_path/folder/subfolder', '/local_path/folder/subfolder'),
                           ('/remote_path/folder/subfolder/file4', '/local_path/folder/subfolder/file4')])
         self.assertTrue(all(call[0][2] is sftp for call in mock_copy_atime_mtime.call_args_list))
+
+    @patch('terracumber.cucumber.paramiko.SSHClient')
+    @patch('terracumber.cucumber.Cucumber.copy_atime_mtime')
+    @patch('terracumber.cucumber.os.path.isdir', return_value=True)
+    @patch('terracumber.cucumber.os.mkdir', side_effect=OSError)
+    def test_get_recursive_goes_on_when_a_folder_cannot_be_created(self, mock_mkdir, mock_isdir,
+                                                                   mock_copy_atime_mtime, mock_sshclient):
+        def entry(name, is_dir=False):
+            e = MagicMock()
+            e.filename = name
+            e.st_mode = stat.S_IFDIR if is_dir else stat.S_IFREG
+            return e
+
+        tree = {'/remote': [entry('folder', True), entry('file')], '/remote/folder': [entry('inside')]}
+        sftp = mock_sshclient.return_value.open_sftp.return_value
+        sftp.listdir_attr.side_effect = lambda remotedir: tree[remotedir]
+        cucumber.Cucumber(self.conn_data).get_recursive('/remote', '/local')
+        # The folder that exists already is not a reason to stop: what is in it, and the rest, is downloaded
+        self.assertEqual(sorted(call[0] for call in sftp.get.call_args_list),
+                         [('/remote/file', '/local/file'), ('/remote/folder/inside', '/local/folder/inside')])
+        # The times of that folder were not copied, as the creation failed
+        self.assertNotIn('/remote/folder', [call[0][0] for call in mock_copy_atime_mtime.call_args_list])
 
     @patch('terracumber.cucumber.paramiko.SSHClient')
     @patch('terracumber.cucumber.Cucumber.copy_atime_mtime')

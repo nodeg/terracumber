@@ -1,5 +1,8 @@
+import importlib
 import io
+import sys
 import unittest
+from unittest.mock import patch
 
 from terracumber import hcl_loader
 
@@ -58,6 +61,9 @@ class TestHclLoader(unittest.TestCase):
         self.assertTrue(guard('a = "x \\U0001F600 y"\n'))
         self.assertTrue(guard('a = "${var.x}-\\u00e9"\n'))
         self.assertTrue(guard('a = "${f("q")}\\u00e9"\n'))
+        # Braces inside an expression do not end it early
+        self.assertTrue(guard('a = "${merge({a = 1}, {b = 2})}\\u00e9"\n'))
+        self.assertFalse(guard('a = "${merge({a = 1}, {b = 2})}" # \\u00e9\n'))
         # An escaped backslash is not the start of an escape
         self.assertFalse(guard('a = "\\\\u0041"\n'))
         self.assertFalse(guard('a = "\\\\\\\\u0041"\n'))
@@ -75,6 +81,27 @@ class TestHclLoader(unittest.TestCase):
     def test_files_with_the_text_of_an_escape_outside_of_a_string_are_loaded(self):
         text = '# \\u0041\na = <<EOT\n\\u0041\nEOT\nb = "\\\\u0041"\n'
         self.assertEqual(hcl_loader.load(io.StringIO(text)), {'a': '\\u0041', 'b': '\\u0041'})
+
+    def test_python_hcl2_7_loads_the_text_it_was_given(self):
+        # The path of python-hcl2 7, which has no options: with the version installed it is the same call
+        with patch.object(hcl_loader, 'SerializationOptions', None), \
+                patch.object(hcl_loader.hcl2, 'load', return_value={'a': 1}) as mock_load:
+            self.assertEqual(hcl_loader.load(io.StringIO('a = 1\n')), {'a': 1})
+            self.assertEqual(mock_load.call_args[0][0].read(), 'a = 1\n')
+            with self.assertRaises(ValueError) as error:
+                hcl_loader.load(io.StringIO('a = "\\u0041"\n'))
+            self.assertIn('8.1.3', str(error.exception))
+            self.assertEqual(mock_load.call_count, 1)  # the file with the escape was not given to python-hcl2
+
+    def test_there_are_no_options_when_python_hcl2_has_none(self):
+        try:
+            with patch.dict(sys.modules, {'hcl2.utils': None}):  # import hcl2.utils then fails, as with python-hcl2 7
+                importlib.reload(hcl_loader)
+                self.assertIsNone(hcl_loader.SerializationOptions)
+        finally:
+            importlib.reload(hcl_loader)
+        # The module is as before for the other tests
+        self.assertEqual(hcl_loader.SerializationOptions is None, 'hcl2.utils' not in sys.modules)
 
 
 if __name__ == '__main__':

@@ -43,15 +43,19 @@ jobs:
     - name: Test with pytest
       run: |
         pytest --doctest-modules --junitxml=junit/test-results.xml \
-          --cov=terracumber --cov-report=term-missing --cov-report=xml --cov-fail-under=75
+          --html=reports/test-report.html --self-contained-html \
+          --cov=terracumber --cov-report=term-missing --cov-report=xml --cov-report=html:reports/coverage \
+          --cov-fail-under=75
     - name: Keep the reports
       if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
       with:
         name: test-reports-python-hcl2-${{ matrix.python-hcl2 }}
+        # XML for tools; in reports/ the same, to read: open test-report.html and coverage/index.html
         path: |
           junit/test-results.xml
           coverage.xml
+          reports/
         if-no-files-found: ignore
 
   lint:

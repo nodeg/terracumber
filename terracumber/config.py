@@ -1,17 +1,16 @@
 """Manage HCL files as configuration files"""
-import hcl2
+from terracumber import hcl_loader
+
 
 def read_config(path):
     """Return a dictionary with all the variables from a HCL file"""
     config = {}
     with open(path, 'r') as cfg:
-        hcl_data = hcl2.load(cfg)
+        hcl_data = hcl_loader.load(cfg)
         if 'variable' not in hcl_data.keys():
             return config
         for var_block in hcl_data['variable']:
             for var_name, var_attributes in var_block.items():
-                # Some python-hcl2 versions include surrounding quotes in the key name
-                var_name = var_name.strip('"')
                 # python-hcl2 <4.0 wraps each variable's attributes in a list
                 if isinstance(var_attributes, list):
                     if not var_attributes:
@@ -25,9 +24,6 @@ def read_config(path):
                     if value is None:
                         config[var_name] = 'null'
                     else:
-                        # Some python-hcl2 versions include surrounding quotes in string values
-                        if isinstance(value, str):
-                            value = value.strip('"')
                         config[var_name] = value
                 except (KeyError, TypeError):
                     # KeyError: no 'default' defined (e.g. SCC_USER)

@@ -1,6 +1,7 @@
-import hcl2
 import logging
 import re
+
+from terracumber import hcl_loader
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -30,11 +31,10 @@ def to_hcl(obj, indent_level=0):
         items = [to_hcl(item, 0) for item in obj]
         return f"[{', '.join(items)}]"
     elif isinstance(obj, str):
-        # hcl2 may return strings with surrounding quotes preserved as literal characters
-        # (e.g. '"value"' instead of 'value'). Strip them before re-quoting.
-        if len(obj) >= 2 and obj.startswith('"') and obj.endswith('"'):
-            obj = obj[1:-1]
-        safe_str = obj.replace('"', '\\"')
+        # hcl_loader gives the text of the string, without the quotes of the file and with its escapes decoded
+        safe_str = obj
+        for char, escaped in (('\\', '\\\\'), ('"', '\\"'), ('\n', '\\n'), ('\r', '\\r'), ('\t', '\\t')):
+            safe_str = safe_str.replace(char, escaped)
         return f'"{safe_str}"'
     elif isinstance(obj, bool):
         return str(obj).lower()  # True -> true
@@ -68,7 +68,7 @@ def clean_tfvars(tfvars_file, explicit_keep_list, delete_all=False):
     logger.info(f"Loading {tfvars_file}...")
 
     with open(tfvars_file, 'r') as file:
-        data = hcl2.load(file)
+        data = hcl_loader.load(file)
 
     if 'ENVIRONMENT_CONFIGURATION' in data:
         env_config = data['ENVIRONMENT_CONFIGURATION']

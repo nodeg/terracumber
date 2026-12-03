@@ -38,6 +38,20 @@ class TestHclLoader(unittest.TestCase):
         self.assertEqual(self.data['variable'][0]['SCC_USER']['default'], 'say "hi" # not a comment')
         self.assertEqual(self.data['variable'][1]['PATHS']['default'], 'C:\\dir\nnext')
 
+    def test_heredocs_are_their_text(self):
+        data = hcl_loader.load(io.StringIO('a = <<EOT\nline one\nline "two"\nEOT\nb = <<-EOT\n    indented\n    EOT\n'))
+        self.assertEqual(data, {'a': 'line one\nline "two"', 'b': 'indented'})
+
+    def test_unicode_escapes(self):
+        text = 'a = "\\u0041\\u00e9"\nb = "back\\\\slash"\n'
+        if hcl_loader.SerializationOptions is None:
+            # python-hcl2 7 loads "\\u0041" like "\\\\u0041": the values would change, so it is refused
+            with self.assertRaises(ValueError):
+                hcl_loader.load(io.StringIO(text))
+            self.assertEqual(hcl_loader.load(io.StringIO('b = "back\\\\slash"\n')), {'b': 'back\\slash'})
+        else:
+            self.assertEqual(hcl_loader.load(io.StringIO(text)), {'a': 'Aé', 'b': 'back\\slash'})
+
 
 if __name__ == '__main__':
     unittest.main()

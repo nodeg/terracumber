@@ -33,12 +33,12 @@ No. It should work with any other environment as long as:
 ### Software requirements
 
 - Python 3.11 or newer
-- [python-hcl2](https://pypi.org/project/python-hcl2/) module installed (7.3.1 or newer, below 9)
+- [python-hcl2](https://pypi.org/project/python-hcl2/) module installed (7.3.1 or newer, below 9, see below)
 - [paramiko](https://www.paramiko.org/) module installed
 - [pygit2](https://www.pygit2.org/) module installed
 - Terraform/openTofu
 
-Install the Python modules with `pip install -r requirements.txt`: python-hcl2 7.3.1 up to 8.x, tested with 7.3.1 and 8.2.0.
+Install the Python modules with `pip install -r requirements.txt`: python-hcl2 7.3.1 up to 8.x, except 8.1.0 to 8.1.2 (they do not decode the escapes of the strings), tested with 7.3.1, 8.1.3 and 8.2.0. python-hcl2 7 refuses the files that have unicode escapes (`\uXXXX`) in a string: it does not decode them, the values would change.
 
 Terraform/openTofu must be configured as needed to run the templates you are going to use.
 

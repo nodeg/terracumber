@@ -165,6 +165,12 @@ class TestCleanRealFiles(unittest.TestCase):
         self.assertEqual(sorted(reloaded['ENVIRONMENT_CONFIGURATION']), ['controller'])
         self.assertNotIn('proxy', cleaned)
 
+    def test_heredocs_and_escapes_are_the_same_after_the_round_trip(self):
+        content = 'text = <<EOT\nline one\nline "two"\nEOT\nquoted = "a \\\\ b \\"c\\""\n'
+        cleaned, reloaded = self.clean(content, [])
+        self.assertEqual(reloaded, {'text': 'line one\nline "two"', 'quoted': 'a \\ b "c"'})
+        self.assertNotIn('EOT', cleaned)
+
     def test_a_double_underscore_in_a_value_or_a_name_is_kept(self):
         """Only the metadata of the parser is not written, not what the user wrote"""
         cleaned, reloaded = self.clean('name__prefix = "a__b"\n__comments__ = "mine"\n', [])

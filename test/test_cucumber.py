@@ -33,6 +33,21 @@ class TestCucumber(unittest.TestCase):
         self.cucumber = cucumber.Cucumber(self.conn_data)
         self.cucumber.copy_atime_mtime('/remote_path/file', '/local_path/file')
         mock_utime.assert_called_with('/local_path/file', (1, 2))
+        # The session it opened is closed, and the remote file is read once
+        sftp = mock_sshclient.return_value.open_sftp.return_value
+        sftp.close.assert_called_once()
+        sftp.stat.assert_called_once_with('/remote_path/file')
+        # A session that is given is reused and left open for its owner
+        sftp.reset_mock()
+        mock_sshclient.return_value.open_sftp.reset_mock()
+        self.cucumber.copy_atime_mtime('/remote_path/file', '/local_path/file', sftp)
+        mock_sshclient.return_value.open_sftp.assert_not_called()
+        sftp.close.assert_not_called()
+        # The session is closed when the remote file cannot be read
+        sftp.stat.side_effect = IOError
+        with self.assertRaises(IOError):
+            self.cucumber.copy_atime_mtime('/remote_path/file', '/local_path/file')
+        sftp.close.assert_called_once()
 
     @patch('terracumber.cucumber.paramiko.SSHClient')
     @patch('terracumber.cucumber.Cucumber.copy_atime_mtime')
@@ -47,7 +62,8 @@ class TestCucumber(unittest.TestCase):
         self.cucumber.get('/remote_path/file', '/local_path/')
         sftp = mock_sshclient.return_value.open_sftp.return_value
         sftp.get.assert_called_once_with('/remote_path/file', '/local_path/file')
-        mock_copy_atime_mtime.assert_called_once_with('/remote_path/file', '/local_path/file')
+        self.assertEqual(sftp.close.call_count, 2)  # one session per call, also when nothing matched
+        mock_copy_atime_mtime.assert_called_once_with('/remote_path/file', '/local_path/file', sftp)
         # The folder can be given without the slash at the end
         sftp.get.reset_mock()
         self.cucumber.get('/remote_path/file', '/local_path')
@@ -66,8 +82,13 @@ class TestCucumber(unittest.TestCase):
 
     @patch('terracumber.cucumber.paramiko.SSHClient')
     @patch('terracumber.cucumber.Cucumber.copy_atime_mtime')
+    @patch('terracumber.cucumber.os.path.isdir')
     @patch('terracumber.cucumber.os.mkdir')
-    def test_get_recursive(self, mock_mkdir, mock_copy_atime_mtime, mock_sshclient):
+    def test_get_recursive(self, mock_mkdir, mock_isdir, mock_copy_atime_mtime, mock_sshclient):
+        # A folder exists once it is created, as on a disk
+        existing = set()
+        mock_mkdir.side_effect = existing.add
+        mock_isdir.side_effect = existing.__contains__
         def entry(name, is_dir=False):
             e = MagicMock()
             e.filename = name
@@ -86,8 +107,36 @@ class TestCucumber(unittest.TestCase):
                           ('/remote_path/file2', '/local_path/file2'),
                           ('/remote_path/folder/file3', '/local_path/folder/file3'),
                           ('/remote_path/folder/subfolder/file4', '/local_path/folder/subfolder/file4')])
-        created = {call[0][0] for call in mock_mkdir.call_args_list}
-        self.assertEqual(created, {'/local_path', '/local_path/folder', '/local_path/folder/subfolder'})
+        # Every folder is created once
+        self.assertEqual(sorted(call[0][0] for call in mock_mkdir.call_args_list),
+                         ['/local_path', '/local_path/folder', '/local_path/folder/subfolder'])
+        # One session for the whole tree, closed at the end
+        mock_sshclient.return_value.open_sftp.assert_called_once()
+        sftp.close.assert_called_once()
+        # The times of the 4 files and of the 2 sub folders are copied with that session
+        self.assertEqual(sorted(call[0][:2] for call in mock_copy_atime_mtime.call_args_list),
+                         [('/remote_path/file', '/local_path/file'), ('/remote_path/file2', '/local_path/file2'),
+                          ('/remote_path/folder', '/local_path/folder'),
+                          ('/remote_path/folder/file3', '/local_path/folder/file3'),
+                          ('/remote_path/folder/subfolder', '/local_path/folder/subfolder'),
+                          ('/remote_path/folder/subfolder/file4', '/local_path/folder/subfolder/file4')])
+        self.assertTrue(all(call[0][2] is sftp for call in mock_copy_atime_mtime.call_args_list))
+
+    @patch('terracumber.cucumber.paramiko.SSHClient')
+    @patch('terracumber.cucumber.Cucumber.copy_atime_mtime')
+    @patch('terracumber.cucumber.os.mkdir')
+    def test_get_recursive_closes_its_session_on_failure(self, mock_mkdir, mock_copy_atime_mtime, mock_sshclient):
+        sftp = mock_sshclient.return_value.open_sftp.return_value
+        sftp.listdir_attr.side_effect = IOError
+        self.cucumber = cucumber.Cucumber(self.conn_data)
+        with self.assertRaises(IOError):
+            self.cucumber.get_recursive('/remote_path', '/local_path')
+        sftp.close.assert_called_once()
+        # A session that is given stays open: it belongs to the caller
+        sftp.close.reset_mock()
+        with self.assertRaises(IOError):
+            self.cucumber.get_recursive('/remote_path', '/local_path', sftp)
+        sftp.close.assert_not_called()
 
     @patch('terracumber.cucumber.paramiko.SSHClient')
     def test_put_file(self, mock_sshclient):
@@ -96,6 +145,7 @@ class TestCucumber(unittest.TestCase):
         self.cucumber = cucumber.Cucumber(self.conn_data)
         self.cucumber.put_file('/local_path/file', '/remote_path/')
         mock_sshclient.return_value.open_sftp.return_value.put.assert_called_once_with('/local_path/file', '/remote_path/')
+        mock_sshclient.return_value.open_sftp.return_value.close.assert_called_once()
 
     @patch('terracumber.cucumber.paramiko.SSHClient')
     def test_close(self, mock_sshclient):
@@ -128,6 +178,7 @@ class TestCucumber(unittest.TestCase):
             '/remote/results/output_core.json',
         ]))
         self.assertEqual(mock_sftp.get.call_count, 2)
+        mock_sftp.close.assert_called_once()
 
         # Empty directory returns empty list
         mock_sftp.reset_mock()

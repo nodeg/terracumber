@@ -54,20 +54,26 @@ class Cucumber:
             o_file.close()
         return chan.recv_exit_status()
 
-    def copy_atime_mtime(self, remote_path, local_path):
+    def copy_atime_mtime(self, remote_path, local_path, sftp_client=None):
         """Copy atime and mtime from a remote path to a local path
 
         Keyword arguments:
         remote_path: A string with the remote path
         local_path: A string with the local path
+        sftp_client: An open SFTP client to reuse. When it is not given, a session is opened and closed here
         """
         # This is required because paramiko does not provide any parameter
         # to preserve modification times, access times, and modes as -p
         # on scp
-        sftp_client = self.ssh_client.open_sftp()
-        atime = sftp_client.stat(remote_path).st_atime
-        mtime = sftp_client.stat(remote_path).st_mtime
-        os.utime(local_path, (atime, mtime))
+        own_client = sftp_client is None
+        if own_client:
+            sftp_client = self.ssh_client.open_sftp()
+        try:
+            remote_stat = sftp_client.stat(remote_path)
+        finally:
+            if own_client:
+                sftp_client.close()
+        os.utime(local_path, (remote_stat.st_atime, remote_stat.st_mtime))
 
     def get(self, remotepath, localpath):
         """Get a file from the controller
@@ -80,13 +86,16 @@ class Cucumber:
         sftp_client = self.ssh_client.open_sftp()
         path = remotepath.rsplit('/', 1)[0]
         filename = remotepath.rsplit('/', 1)[1]
-        files = sftp_client.listdir(path)
-        for fname in files:
-            if re.match("^%s$" % filename, fname):
-                local_file = localpath.rstrip('/') + '/' + fname
-                copied_files.append(path + '/' + fname)
-                sftp_client.get(path + '/' + fname, local_file)
-                self.copy_atime_mtime(path + '/' + fname, local_file)
+        try:
+            files = sftp_client.listdir(path)
+            for fname in files:
+                if re.match("^%s$" % filename, fname):
+                    local_file = localpath.rstrip('/') + '/' + fname
+                    copied_files.append(path + '/' + fname)
+                    sftp_client.get(path + '/' + fname, local_file)
+                    self.copy_atime_mtime(path + '/' + fname, local_file, sftp_client)
+        finally:
+            sftp_client.close()
         if not copied_files:
             raise FileNotFoundError
         return(copied_files)
@@ -114,7 +123,7 @@ class Cucumber:
                 remote_path = remotedir.rstrip('/') + '/' + entry.filename
                 local_path = localdir.rstrip('/') + '/' + entry.filename
                 sftp_client.get(remote_path, local_path)
-                self.copy_atime_mtime(remote_path, local_path)
+                self.copy_atime_mtime(remote_path, local_path, sftp_client)
                 downloaded.append(remote_path)
             return downloaded
         finally:
@@ -128,7 +137,10 @@ class Cucumber:
         remotepath - A string with the full remote path
         """
         sftp_client = self.ssh_client.open_sftp()
-        sftp_client.put(localpath, remotepath)
+        try:
+            sftp_client.put(localpath, remotepath)
+        finally:
+            sftp_client.close()
 
     # Credit goes to https://stackoverflow.com/a/50130813
     def get_recursive(self, remotedir, localdir, sftp_client=None):
@@ -138,24 +150,32 @@ class Cucumber:
         remotedir - A string with the path for the remote dir to be copied
         localdir - A string with the path for the local dir, including
                    the directory to be copied
+        sftp_client - An open SFTP client to reuse, given by the recursive calls.
+                   When it is not given, a session is opened and closed here
         """
-        sftp_client = self.ssh_client.open_sftp()
-        if not os.path.isdir(localdir):
-            os.mkdir(localdir)
-        for entry in sftp_client.listdir_attr(remotedir):
-            remotepath = remotedir + "/" + entry.filename
-            localpath = os.path.join(localdir, entry.filename)
-            mode = entry.st_mode
-            if stat.S_ISDIR(mode):
-                try:
-                    os.mkdir(localpath)
-                    self.copy_atime_mtime(remotepath, localpath)
-                except OSError:
-                    pass
-                self.get_recursive(remotepath, localpath, sftp_client)
-            elif stat.S_ISREG(mode):
-                sftp_client.get(remotepath, localpath)
-                self.copy_atime_mtime(remotepath, localpath)
+        own_client = sftp_client is None
+        if own_client:
+            sftp_client = self.ssh_client.open_sftp()
+        try:
+            if not os.path.isdir(localdir):
+                os.mkdir(localdir)
+            for entry in sftp_client.listdir_attr(remotedir):
+                remotepath = remotedir + "/" + entry.filename
+                localpath = os.path.join(localdir, entry.filename)
+                mode = entry.st_mode
+                if stat.S_ISDIR(mode):
+                    try:
+                        os.mkdir(localpath)
+                        self.copy_atime_mtime(remotepath, localpath, sftp_client)
+                    except OSError:
+                        pass
+                    self.get_recursive(remotepath, localpath, sftp_client)
+                elif stat.S_ISREG(mode):
+                    sftp_client.get(remotepath, localpath)
+                    self.copy_atime_mtime(remotepath, localpath, sftp_client)
+        finally:
+            if own_client:
+                sftp_client.close()
 
     def close(self):
         """Close the SSH connection to the controller"""

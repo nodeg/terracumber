@@ -36,6 +36,25 @@ class TestUtils(unittest.TestCase):
             self.assertEqual(config.read_config(path),
                              {'A': 'echo "hi"', 'B': 'back\\slash', 'C': 'plain', 'D': 'null', 'E': 5, 'F': '"x"'})
 
+    def test_read_config_values_and_what_has_no_value(self):
+        content = ('variable "WITH_DEFAULT" {\n  default = "x"\n}\n'
+                   'variable "NO_DEFAULT" {\n  description = "no value"\n}\n'
+                   'variable "LIST" {\n  default = ["a", "b"]\n}\n'
+                   'variable "FLAG" {\n  default = false\n}\n')
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, 'test.tf')
+            with open(path, 'w') as f:
+                f.write(content)
+            # A variable without default is not in the result, a list is a list, false is not null
+            self.assertEqual(config.read_config(path), {'WITH_DEFAULT': 'x', 'LIST': ['a', 'b'], 'FLAG': False})
+
+    def test_read_config_of_a_file_without_variables(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, 'test.tfvars')
+            with open(path, 'w') as f:
+                f.write('name_prefix = "x"\n')
+            self.assertEqual(config.read_config(path), {})
+
 
 if __name__ == '__main__':
     unittest.main()

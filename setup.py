@@ -9,7 +9,7 @@ setup(
     description="When Terraform meets Cucumber.",
     long_description=open("README.md").read(),
     install_requires=[
-        "python-hcl2<8.0",
+        "python-hcl2>=7.3.1,<9.0",
         "paramiko",
         "pygit2",
     ],

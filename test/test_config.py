@@ -1,4 +1,6 @@
 from terracumber import config
+import os
+import tempfile
 import unittest
 
 
@@ -19,6 +21,19 @@ class TestUtils(unittest.TestCase):
                      "GIT_PASSWORD": "null"}
         self.maxDiff = None
         self.assertDictEqual(config.read_config('test/resources/test.tf'), variables)
+
+    def test_read_config_with_escaped_strings(self):
+        content = ('variable "A" {\n  default = "echo \\"hi\\""\n}\n'
+                   'variable "B" {\n  default = "back\\\\slash"\n}\n'
+                   'variable "C" {\n  default = "plain"\n}\n'
+                   'variable "D" {\n  default = null\n}\n'
+                   'variable "E" {\n  default = 5\n}\n')
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, 'test.tf')
+            with open(path, 'w') as f:
+                f.write(content)
+            self.assertEqual(config.read_config(path),
+                             {'A': 'echo "hi"', 'B': 'back\\slash', 'C': 'plain', 'D': 'null', 'E': 5})
 
 
 if __name__ == '__main__':

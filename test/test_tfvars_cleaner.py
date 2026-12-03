@@ -1,6 +1,8 @@
+import os
+import tempfile
 import unittest
 from unittest.mock import patch, mock_open
-from terracumber import tfvars_cleaner
+from terracumber import hcl_loader, tfvars_cleaner
 
 class TestTfvarsCleaner(unittest.TestCase):
 
@@ -59,7 +61,7 @@ class TestTfvarsCleaner(unittest.TestCase):
         result = tfvars_cleaner.get_default_keep_list(env_config, delete_all=True)
         self.assertEqual(result, expected)
 
-    @patch('terracumber.tfvars_cleaner.hcl2.load')
+    @patch('terracumber.tfvars_cleaner.hcl_loader.load')
     @patch('builtins.open', new_callable=mock_open)
     @patch('terracumber.tfvars_cleaner.logger')
     def test_clean_tfvars(self, mock_logger, mock_file, mock_hcl_load):
@@ -84,6 +86,90 @@ class TestTfvarsCleaner(unittest.TestCase):
         self.assertIn('rocky_minion = {', written_content)
         self.assertNotIn('sles15_minion = {', written_content)
         self.assertIn('BASE_CONFIGURATIONS', written_content)
+
+    def test_to_hcl_escapes_what_a_string_needs(self):
+        """What the loader decoded is escaped again: the quote, the backslash and the control characters."""
+        self.assertEqual(tfvars_cleaner.to_hcl('say "hi"'), '"say \\"hi\\""')
+        self.assertEqual(tfvars_cleaner.to_hcl('back\\slash'), '"back\\\\slash"')
+        self.assertEqual(tfvars_cleaner.to_hcl('a\nb\tc'), '"a\\nb\\tc"')
+        # A value that has quotes of its own keeps them
+        self.assertEqual(tfvars_cleaner.to_hcl('"x"'), '"\\"x\\""')
+
+
+CONTENT = '''# The environment
+name_prefix = "test_" # a prefix
+count = 3
+flags = [true, false]
+tags = ["a", "b"]
+quoted = "say \\"hi\\" and back\\\\slash"
+multiline = "line one\\nline two"
+
+ENVIRONMENT_CONFIGURATION = {
+  # Core Infrastructure
+  controller = {
+    mac = "aa:bb:cc" # the controller
+    memory = 4096
+    roles = ["controller", "x__y"]
+  }
+  # Standard Minions
+  sles15_minion = {
+    mac = "11:22:33"
+  }
+  rocky_minion = {
+    mac = "44:55:66"
+  }
+  proxy = {
+    mac = "77:88:99"
+  }
+}
+'''
+
+
+class TestCleanRealFiles(unittest.TestCase):
+    """With the python-hcl2 installed, whatever its version, the files are written back as valid HCL."""
+
+    def clean(self, content, keep, delete_all=False):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, 'test.tfvars')
+            with open(path, 'w') as f:
+                f.write(content)
+            tfvars_cleaner.clean_tfvars(path, keep, delete_all=delete_all)
+            with open(path) as f:
+                cleaned = f.read()
+            with open(path) as f:
+                reloaded = hcl_loader.load(f)
+        return cleaned, reloaded
+
+    def test_the_default_keeps_what_is_not_a_minion(self):
+        cleaned, reloaded = self.clean(CONTENT, [])
+        self.assertNotIn('__comments__', cleaned)
+        self.assertNotIn('__inline_comments__', cleaned)
+        self.assertNotIn('__is_block__', cleaned)
+        self.assertEqual(sorted(reloaded['ENVIRONMENT_CONFIGURATION']), ['controller', 'proxy'])
+        # What is kept is the same after the round trip
+        original = hcl_loader.load(__import__('io').StringIO(CONTENT))
+        for key in ('name_prefix', 'count', 'flags', 'tags', 'quoted', 'multiline'):
+            self.assertEqual(reloaded[key], original[key], key)
+        self.assertEqual(reloaded['ENVIRONMENT_CONFIGURATION']['controller'],
+                         {'mac': 'aa:bb:cc', 'memory': 4096, 'roles': ['controller', 'x__y']})
+        self.assertEqual(reloaded['quoted'], 'say "hi" and back\\slash')
+
+    def test_explicit_keep_with_comments(self):
+        cleaned, reloaded = self.clean(CONTENT, ['rocky_minion'])
+        self.assertEqual(sorted(reloaded['ENVIRONMENT_CONFIGURATION']), ['controller', 'proxy', 'rocky_minion'])
+        self.assertEqual(reloaded['ENVIRONMENT_CONFIGURATION']['rocky_minion'], {'mac': '44:55:66'})
+        self.assertNotIn('# ', cleaned)
+
+    def test_delete_all_with_comments(self):
+        cleaned, reloaded = self.clean(CONTENT, [], delete_all=True)
+        self.assertEqual(sorted(reloaded['ENVIRONMENT_CONFIGURATION']), ['controller'])
+        self.assertNotIn('proxy', cleaned)
+
+    def test_a_double_underscore_in_a_value_or_a_name_is_kept(self):
+        """Only the metadata of the parser is not written, not what the user wrote"""
+        cleaned, reloaded = self.clean('name__prefix = "a__b"\n__comments__ = "mine"\n', [])
+        self.assertEqual(reloaded, {'name__prefix': 'a__b', '__comments__': 'mine'})
+
 
 if __name__ == '__main__':
     unittest.main()

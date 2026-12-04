@@ -67,6 +67,19 @@ def parse_args():
                         dest='parallelism', default=10, type=int)
     parser.add_argument('--terraform-bin', help='Path to the terraform binary that should be used',
                         default='/usr/bin/terraform')
+    parser.add_argument('--timings-file', help="""File where the start and the end of the operation on each resource
+                                                 of a 'terraform apply' are appended, one JSON object per line,
+                                                 with the time at which terracumber received them""",
+                        dest='timings_file', default=None)
+    parser.add_argument('--no-apply-summary', help="""Do not print the summary at the end of a 'terraform apply'
+                                                      (slowest resources, time at the parallelism limit...)""",
+                        dest='apply_summary', action='store_false', default=True)
+    parser.add_argument('--graph-file', help="""File where the graph of the configuration (the output of
+                                                 'terraform graph -type=plan') is written
+                                                 before a 'terraform apply', gzipped if the name ends in .gz. With it, a
+                                                 dependency can be told from a wait for a free slot. If it cannot be
+                                                 made, a warning is printed and the apply goes on""",
+                        dest='graph_file', default=None)
     parser.add_argument('--nlines', help="""Number of lines to be attached to the email if errors
                                             are found (either lines from the log, or failed tests
                                             from cucumber""",
@@ -245,7 +258,10 @@ def run_terraform(args, tf_vars):
     terraform = terracumber.terraformer.Terraformer(args.gitfolder, args.tf,
                                                     args.sumaform_backend, tf_vars,
                                                     args.logfile, args.terraform_bin,
-                                                    args.tf_variables_description_file, args.tf_configuration_files)
+                                                    args.tf_variables_description_file, args.tf_configuration_files,
+                                                    timings_file=args.timings_file,
+                                                    apply_summary=args.apply_summary,
+                                                    graph_file=args.graph_file)
 
     if args.init:
         terraform.init()

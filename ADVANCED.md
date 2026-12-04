@@ -118,3 +118,28 @@ sh "cp original_folder/sumaform/terraform.tfstate cleanup_folder/sumaform/terraf
 sh "cp -r original_folder/sumaform/.terraform cleanup_folder/sumaform/"
 sh "./terracumber-cli -tf base_main_tf_path --gitfolder cleanup_folder/sumaform --sumaform-backend libvirt --use-tf-resource-cleaner --tf-resources-to-delete proxy monitoring-server retail --runstep provision"
 ```
+
+## Follow the timing of a deployment
+
+The output of `terraform apply` is passed on line by line, flushed as soon as it is received: if something reads the output of `terracumber-cli` through a pipe (a CI adding timestamps, a `sed`...), each line arrives when terraform printed it, not in blocks at the end.
+
+At the end of an apply, `terracumber-cli` prints and adds to the log file a short summary, to find out where the time went: the number of resources, the slowest ones (as reported by terraform), how long the limit of parallel operations (`--parallelism`) was reached, and the longest time without any output. Use `--no-apply-summary` to skip it.
+```
+Apply summary (terracumber):
+  Resources: 346 created
+  Time from the first to the last line of the output: 8m52s
+  Operations in flight: at most 30, the limit of 30 was reached 22% of the time
+  Slowest resources (time reported by terraform):
+      11m3s  created   module.server_containerized[0].module.host.terraform_data.provisioning[0]
+        ...
+  Longest time without output: 10s, after: ...
+```
+
+With `--timings-file PATH`, the start and the end of the operation on every resource are also appended to that file, one JSON object per line, with the time at which `terracumber-cli` received the line (UTC), the number of operations in flight and, when an operation ends, the duration reported by terraform:
+```
+{"ts": "2026-12-02T14:25:03.412+00:00", "event": "start", "resource": "module.server.libvirt_domain.domain[0]", "action": "Creating", "in_flight": 12}
+{"ts": "2026-12-02T14:25:47.903+00:00", "event": "complete", "resource": "module.server.libvirt_domain.domain[0]", "action": "Creation", "in_flight": 11, "seconds": 44.0}
+```
+This gives the exact order and overlap of the operations, for example to find the resource on the critical path of a deployment, or the operations waiting for a free parallelism slot. Do not rely on the timestamps added by a CI for that: they are the time at which the line reached the CI.
+
+With `--graph-file PATH`, the graph of the configuration (the output of `terraform graph`) is also written to that file before a `terraform apply`, gzipped if the name ends in `.gz` (about 35 times smaller). The timings tell when each operation ran, the graph tells why: with both, a resource that started late can be told to wait for its dependencies, or for a free parallelism slot. The graph is the structure of the configuration, not of a run: it needs no value of the variables, it only changes with the code and the `.tf` file, and it takes about 2 seconds. If it cannot be made, a warning is printed and the apply goes on.

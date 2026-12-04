@@ -47,9 +47,11 @@ class Cucumber:
         if output_file:
             o_file = open(output_file, 'a')
         for line in chan_stream:
-            print(line.strip())
+            # Flush every line, otherwise they reach whatever reads the output in blocks
+            print(line.strip(), flush=True)
             if output_file:
                 o_file.write(line)
+                o_file.flush()
         if output_file:
             o_file.close()
         return chan.recv_exit_status()
